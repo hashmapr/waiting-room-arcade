@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#070b14">
+<title>Triage Rush · Waiting Room Arcade</title>
+<style>
+  :root{
+    --bg:#070b14; --ink:#eef2ff; --muted:#8a93ad;
+    --red:#ff4d5e; --amber:#ffb830; --green:#3ddc84;
+    --card:rgba(11,16,30,.84); --line:rgba(255,255,255,.09);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0; overflow:hidden; background:var(--bg); color:var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-image:
+      radial-gradient(900px 600px at 15% -10%, rgba(255,77,94,.14), transparent 60%),
+      radial-gradient(800px 600px at 110% 110%, rgba(61,220,132,.10), transparent 55%),
+      linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+    background-size: auto, auto, 34px 34px, 34px 34px;
+    user-select:none; -webkit-user-select:none;
+  }
+  #c{position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair;}
+
+  /* HUD */
+  #hud{position:fixed; top:0; left:0; right:0; display:flex; align-items:center; justify-content:space-between;
+       padding:14px 18px; pointer-events:none; z-index:5;}
+  .stat{min-width:76px;}
+  .stat.right{text-align:right;}
+  .k{font-size:10px; letter-spacing:.22em; color:var(--muted); font-weight:700;}
+  .v{font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.15; letter-spacing:-.02em;}
+  .hearts{color:var(--red); letter-spacing:2px;}
+  .combo{font-weight:800; font-size:15px; padding:6px 13px; border-radius:999px; border:1px solid var(--line);
+         background:rgba(255,255,255,.04); color:var(--muted); transition:color .2s, border-color .2s, background .2s;
+         will-change:transform;}
+  .combo.hot{color:#1a0a0c; background:linear-gradient(135deg,#ff8a4c,#ff4d5e); border-color:transparent;}
+
+  /* bottom-right controls */
+  #controls{position:fixed; right:14px; bottom:14px; display:flex; gap:8px; z-index:6;}
+  .ctrl{appearance:none; pointer-events:auto; border:1px solid var(--line); background:rgba(11,16,30,.7);
+        color:var(--muted); font:inherit; font-size:10.5px; font-weight:800; letter-spacing:.16em;
+        padding:8px 12px; border-radius:999px; cursor:pointer;}
+  .ctrl:hover{color:var(--ink); border-color:rgba(255,255,255,.22);}
+
+  /* overlays */
+  .overlay{position:fixed; inset:0; display:grid; place-items:center; padding:18px; z-index:10;
+           background:rgba(5,8,16,.55); backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px);
+           transition:opacity .25s ease, visibility .25s ease;}
+  .overlay.hidden{opacity:0; visibility:hidden; pointer-events:none;}
+  .card{width:min(440px, 100%); background:var(--card); border:1px solid var(--line); border-radius:22px;
+        padding:26px 24px 22px; text-align:center; box-shadow:0 30px 80px rgba(0,0,0,.55);
+        position:relative; overflow:hidden; max-height:100%; overflow-y:auto;}
+  .card::before{content:""; position:absolute; left:0; right:0; top:0; height:3px;
+                background:linear-gradient(90deg, var(--red), var(--amber), var(--green));}
+  .kicker{font-size:10.5px; font-weight:800; letter-spacing:.28em; color:var(--muted); margin-bottom:10px;}
+  h1{margin:0 0 8px; font-size:clamp(34px, 9.5vw, 52px); line-height:.98; letter-spacing:-.045em; font-weight:900;}
+  h1 em{font-style:normal; background:linear-gradient(135deg,#ff8a4c,#ff4d5e);
+        -webkit-background-clip:text; background-clip:text; color:transparent;}
+  .card.sm h1{font-size:clamp(30px, 8vw, 42px); margin-bottom:6px;}
+  .tag{margin:0 0 18px; color:var(--muted); font-size:14px; line-height:1.5;}
+  .rules{list-style:none; margin:0 0 14px; padding:0; display:grid; gap:8px; text-align:left;}
+  .rules li{display:flex; align-items:center; gap:10px; padding:9px 12px; border:1px solid var(--line);
+            border-radius:12px; background:rgba(255,255,255,.028); font-size:13.5px; color:#c9d0e4;}
+  .rules b{color:var(--ink); font-weight:700;}
+  .rules .pts{margin-left:auto; font-weight:800; font-variant-numeric:tabular-nums; color:var(--ink);}
+  .dot{width:10px; height:10px; border-radius:50%; flex:none; background:currentColor; box-shadow:0 0 12px currentColor;}
+  .dot.red{color:var(--red);} .dot.amber{color:var(--amber);} .dot.green{color:var(--green);}
+  .hint{font-size:12.5px; color:var(--muted); margin:0 0 18px; line-height:1.5;}
+  .btn{appearance:none; border:0; cursor:pointer; font:inherit; font-weight:800; font-size:16px;
+       padding:14px 28px; border-radius:999px; color:#1a0a0c;
+       background:linear-gradient(135deg,#ff8a4c,#ff4d5e);
+       box-shadow:0 10px 30px rgba(255,77,94,.35); transition:transform .12s ease, filter .12s ease;}
+  .btn:hover{filter:brightness(1.08); transform:translateY(-1px);}
+  .btn:active{transform:translateY(1px) scale(.985);}
+  .btn.ghost{background:rgba(255,255,255,.06); color:var(--ink); border:1px solid var(--line); box-shadow:none;}
+  .best{margin-top:14px; font-size:11.5px; letter-spacing:.18em; color:var(--muted); font-weight:800;}
+  .big-score{font-size:clamp(56px, 15vw, 76px); font-weight:900; letter-spacing:-.05em; line-height:1; margin:4px 0 6px;
+             font-variant-numeric:tabular-nums;}
+  .new-best{display:inline-block; margin:0 0 10px; font-size:10.5px; font-weight:800; letter-spacing:.2em;
+            padding:5px 11px; border-radius:999px; color:#0b1a10; background:var(--green);}
+  .hidden-el{display:none;}
+  .btnrow{display:flex; gap:10px; justify-content:center; flex-wrap:wrap;}
+  @media (max-height: 560px){
+    .overlay{padding:12px;}
+    .card{padding:18px 18px 14px; border-radius:18px;}
+    .card.sm{padding:16px 18px 14px;}
+    .kicker{margin-bottom:5px;}
+    h1{margin-bottom:5px;}
+    .tag{margin-bottom:10px; font-size:12.5px;}
+    .rules{gap:6px; margin-bottom:10px;}
+    .rules li{padding:6px 10px; font-size:12.5px;}
+    .hint{margin-bottom:12px; font-size:11.5px;}
+    .btn{padding:11px 24px; font-size:15px;}
+    .best{margin-top:10px;}
+    .big-score{font-size:clamp(44px, 12vw, 60px);}
+  }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Triage Rush game field"></canvas>
+
+<div id="hud">
+  <div class="stat"><div class="k">SCORE</div><div id="score" class="v">0</div></div>
+  <div id="combo" class="combo">x1</div>
+  <div class="stat right"><div class="k">LIVES</div><div id="lives" class="v hearts">♥♥♥</div></div>
+</div>
+
+<div id="controls">
+  <button id="soundBtn" class="ctrl" type="button">SOUND ON</button>
+  <button id="pauseBtn" class="ctrl" type="button">PAUSE</button>
+</div>
+
+<div id="menu" class="overlay">
+  <div class="card">
+    <div class="kicker">WAITING ROOM ARCADE</div>
+    <h1>Triage <em>Rush</em></h1>
+    <p class="tag">The doctor will see you now — if you survive the waiting room.</p>
+    <ul class="rules">
+      <li><span class="dot red"></span><span><b>Critical</b> · fastest</span><span class="pts">5</span></li>
+      <li><span class="dot amber"></span><span><b>Urgent</b> · medium fuse</span><span class="pts">3</span></li>
+      <li><span class="dot green"></span><span><b>Stable</b> · slow fuse</span><span class="pts">1</span></li>
+    </ul>
+    <p class="hint">Tap a patient before their ring runs out. Let one expire and you lose a heart. Chain taps for a multiplier.</p>
+    <button id="startBtn" class="btn" type="button">Clock In</button>
+    <div class="best">BEST · <span id="bestMenu">0</span></div>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="card sm">
+    <div class="kicker">HOLD ON</div>
+    <h1>Paused</h1>
+    <p class="tag">They called your name, didn't they?</p>
+    <div class="btnrow">
+      <button id="resumeBtn" class="btn" type="button">Resume</button>
+      <button id="quitBtn" class="btn ghost" type="button">Restart</button>
+    </div>
+  </div>
+</div>
+
+<div id="over" class="overlay hidden">
+  <div class="card sm">
+    <div class="kicker">SHIFT OVER</div>
+    <div id="finalScore" class="big-score">0</div>
+    <div id="newBest" class="new-best hidden-el">NEW BEST</div>
+    <p class="tag" style="margin-bottom:16px">BEST · <span id="finalBest">0</span></p>
+    <button id="againBtn" class="btn" type="button">Clock Back In</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- canvas ----------
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  let W = 0, H = 0, DPR = 1;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+    W = cv.clientWidth || window.innerWidth || 1;
+    H = cv.clientHeight || window.innerHeight || 1;
+    cv.width = Math.max(1, Math.round(W * DPR));
+    cv.height = Math.max(1, Math.round(H * DPR));
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- dom ----------
+  const $ = (id) => document.getElementById(id);
+  const scoreEl = $('score'), livesEl = $('lives'), comboEl = $('combo');
+  const menuEl = $('menu'), pauseEl = $('pause'), overEl = $('over');
+  const bestMenuEl = $('bestMenu'), finalScoreEl = $('finalScore'), finalBestEl = $('finalBest'), newBestEl = $('newBest');
+  const soundBtn = $('soundBtn'), pauseBtn = $('pauseBtn');
+  const startBtn = $('startBtn'), resumeBtn = $('resumeBtn'), quitBtn = $('quitBtn'), againBtn = $('againBtn');
+
+  // ---------- tuning ----------
+  const SEV = [
+    { key: 'red',   color: '#ff4d5e', rgb: '255,77,94',  pts: 5, life0: 1300, life1: 800,  w: 0.20 },
+    { key: 'amber', color: '#ffb830', rgb: '255,184,48', pts: 3, life0: 1750, life1: 1120, w: 0.32 },
+    { key: 'green', color: '#3ddc84', rgb: '61,220,132', pts: 1, life0: 2350, life1: 1500, w: 0.48 },
+  ];
+  const RAMP_SECS = 45;   // difficulty maxes out at 45s
+  const HUD_H = 88;       // px reserved at the top for the HUD
+  const CTRL_H = 72;      // px reserved at the bottom for controls
+
+  // ---------- state ----------
+  let state = 'menu';     // menu | playing | paused | over
+  let patients = [], particles = [], floats = [], ripples = [];
+  let score = 0, combo = 0, lives = 3;
+  let best = parseInt(localStorage.getItem('triage-rush-best') || '0', 10) || 0;
+  let muted = localStorage.getItem('triage-rush-muted') === '1';
+  let elapsed = 0, spawnTimer = 0;
+  let shake = 0, flash = 0, comboPop = 0;
+  let last = 0;
+
+  // ---------- helpers ----------
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOutBack = (x) => {
+    const c1 = 1.70158, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  };
+  function pickSev() {
+    let r = Math.random(), acc = 0;
+    for (const s of SEV) { acc += s.w; if (r <= acc) return s; }
+    return SEV[2];
+  }
+  const multOf = () => Math.min(1 + Math.floor(combo / 4), 6);
+
+  // ---------- audio ----------
+  let ac = null;
+  function unlockAudio() {
+    if (muted) return;
+    try {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+    } catch (e) { /* no audio available */ }
+  }
+  function tone(freq, dur, type, vol, endFreq) {
+    if (muted || !ac) return;
+    try {
+      const t0 = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, t0);
+      if (endFreq) o.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol || 0.05, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); g.connect(ac.destination);
+      o.start(t0); o.stop(t0 + dur + 0.03);
+    } catch (e) { /* ignore */ }
+  }
+  function beepHit(sev, c) {
+    const base = sev.key === 'red' ? 780 : sev.key === 'amber' ? 620 : 470;
+    tone(base + Math.min(c, 24) * 8, 0.09, 'triangle', 0.055);
+    tone(base * 1.5, 0.07, 'sine', 0.028);
+  }
+  function beepMiss() { tone(190, 0.28, 'sawtooth', 0.06, 70); }
+  function beepStart() {
+    tone(520, 0.08, 'triangle', 0.05);
+    setTimeout(() => tone(780, 0.1, 'triangle', 0.05), 90);
+  }
+  function beepOver() {
+    [440, 330, 247, 196].forEach((f, i) => setTimeout(() => tone(f, 0.22, 'triangle', 0.055), i * 130));
+  }
+
+  // ---------- hud ----------
+  function syncHUD() {
+    scoreEl.textContent = String(score);
+    livesEl.textContent = '♥'.repeat(Math.max(0, lives));
+    const m = multOf();
+    comboEl.textContent = 'x' + m;
+    comboEl.classList.toggle('hot', m > 1);
+  }
+
+  // ---------- spawning ----------
+  function spawn() {
+    const prog = Math.min(elapsed / RAMP_SECS, 1);
+    const maxOn = 4 + Math.floor(prog * 3);
+    if (patients.length >= maxOn) return;
+
+    const r = clamp(Math.min(W, H) * 0.072, 24, 40);
+    const padTop = HUD_H + r;
+    const padBot = CTRL_H + r;
+    const padX = 14 + r;
+    const loX = padX, hiX = Math.max(padX + 1, W - padX);
+    const loY = padTop, hiY = Math.max(padTop + 1, H - padBot);
+    if (hiY - loY < 4) return;
+
+    let x = 0, y = 0, ok = false;
+    for (let i = 0; i < 26; i++) {
+      x = rand(loX, hiX);
+      y = rand(loY, hiY);
+      ok = patients.every((p) => Math.hypot(p.x - x, p.y - y) > (p.r + r) * 1.4);
+      if (ok) break;
+    }
+    if (!ok) return;
+
+    const sev = pickSev();
+    patients.push({
+      x, y, r, sev,
+      life: lerp(sev.life0, sev.life1, prog),
+      age: 0, scale: 0.55,
+    });
+  }
+
+  // ---------- actions ----------
+  function burst(x, y, color, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = rand(60, 270);
+      particles.push({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
+        r: rand(1.8, 4.4), color, t: 0, life: rand(0.35, 0.65),
+      });
+    }
+  }
+
+  function treat(p, idx) {
+    patients.splice(idx, 1);
+    combo++;
+    const m = multOf();
+    const pts = p.sev.pts * m;
+    score += pts;
+    comboPop = 1;
+    floats.push({ x: p.x, y: p.y - p.r * 0.4, text: '+' + pts, color: p.sev.color, t: 0, life: 0.75 });
+    burst(p.x, p.y, p.sev.color, p.sev.key === 'red' ? 16 : 10);
+    beepHit(p.sev, combo);
+    syncHUD();
+  }
+
+  function miss(p) {
+    combo = 0;
+    lives--;
+    shake = 1;
+    flash = 1;
+    beepMiss();
+    floats.push({ x: p.x, y: p.y, text: 'MISS', color: '#ff4d5e', t: 0, life: 0.8 });
+    syncHUD();
+    if (lives <= 0) endGame();
+  }
+
+  // ---------- game flow ----------
+  function startGame() {
+    unlockAudio();
+    patients = []; particles = []; floats = []; ripples = [];
+    score = 0; combo = 0; lives = 3;
+    elapsed = 0; spawnTimer = 0.25;
+    shake = 0; flash = 0; comboPop = 0;
+    state = 'playing';
+    last = 0;
+    menuEl.classList.add('hidden');
+    pauseEl.classList.add('hidden');
+    overEl.classList.add('hidden');
+    syncHUD();
+    beepStart();
+  }
+
+  function pauseGame() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    pauseEl.classList.remove('hidden');
+  }
+  function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'playing';
+    last = 0;
+    pauseEl.classList.add('hidden');
+  }
+
+  function endGame() {
+    state = 'over';
+    patients = [];
+    const isNew = score > best;
+    if (isNew) {
+      best = score;
+      try { localStorage.setItem('triage-rush-best', String(best)); } catch (e) {}
+    }
+    finalScoreEl.textContent = String(score);
+    finalBestEl.textContent = String(best);
+    newBestEl.classList.toggle('hidden-el', !isNew || score === 0);
+    setTimeout(() => { if (state === 'over') overEl.classList.remove('hidden'); }, 380);
+    beepOver();
+  }
+
+  // ---------- input ----------
+  function onPointerDown(e) {
+    if (state !== 'playing') return;
+    e.preventDefault();
+    unlockAudio();
+    const rect = cv.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    for (let i = patients.length - 1; i >= 0; i--) {
+      const p = patients[i];
+      const hitR = p.r * Math.max(p.scale, 0.85) + 10;
+      if (Math.hypot(p.x - x, p.y - y) <= hitR) { treat(p, i); return; }
+    }
+    ripples.push({ x, y, r: 6, max: 34, t: 0, life: 0.35 });
+  }
+  cv.addEventListener('pointerdown', onPointerDown, { passive: false });
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ---------- update ----------
+  function updateGame(dt) {
+    elapsed += dt;
+    const prog = Math.min(elapsed / RAMP_SECS, 1);
+
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawn();
+      spawnTimer = Math.max(0.3, lerp(0.95, 0.36, prog) * rand(0.78, 1.18));
+    }
+
+    for (let i = patients.length - 1; i >= 0; i--) {
+      const p = patients[i];
+      p.age += dt * 1000;
+      const a = Math.min(1, p.age / 160);
+      p.scale = 0.55 + 0.45 * easeOutBack(a);
+      if (p.age >= p.life) {
+        patients.splice(i, 1);
+        miss(p);
+        if (state !== 'playing') return;
+      }
+    }
+  }
+
+  function updateFx(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const q = particles[i];
+      q.t += dt;
+      if (q.t >= q.life) { particles.splice(i, 1); continue; }
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      q.vy += 420 * dt;
+    }
+    for (let i = floats.length - 1; i >= 0; i--) {
+      const f = floats[i];
+      f.t += dt;
+      if (f.t >= f.life) { floats.splice(i, 1); continue; }
+      f.y -= 46 * dt;
+    }
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.t += dt;
+      if (rp.t >= rp.life) ripples.splice(i, 1);
+    }
+    shake = Math.max(0, shake - dt * 3.2);
+    flash = Math.max(0, flash - dt * 2.4);
+    comboPop = Math.max(0, comboPop - dt * 5);
+  }
+
+  // ---------- drawing ----------
+  function drawFace(r, key) {
+    const eyeY = -r * 0.12, ex = r * 0.30, er = Math.max(1.6, r * 0.09);
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.beginPath(); ctx.arc(-ex, eyeY, er, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex, eyeY, er, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = Math.max(2, r * 0.075);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,.92)';
+    if (key === 'green') {
+      ctx.beginPath();
+      ctx.arc(0, r * 0.10, r * 0.30, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+    } else if (key === 'amber') {
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.20, r * 0.34);
+      ctx.lineTo(r * 0.20, r * 0.34);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.36, r * 0.13, r * 0.16, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawPatient(p) {
+    const frac = clamp(1 - p.age / p.life, 0, 1);
+    const s = p.sev;
+    const r = p.r * p.scale;
+    const urgent = frac < 0.32 ? (0.5 + 0.5 * Math.sin(performance.now() / 70)) * (0.32 - frac) / 0.32 : 0;
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // body
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${s.rgb},${(0.13 + urgent * 0.13).toFixed(3)})`;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = s.color;
+    ctx.shadowColor = s.color;
+    ctx.shadowBlur = 18 + urgent * 28;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // timer ring
+    const rr = r + 8;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,.08)';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+    ctx.strokeStyle = s.color;
+    ctx.stroke();
+
+    // face
+    drawFace(r, s.key);
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    if (shake > 0.01) {
+      const m = shake * shake * 13;
+      ctx.translate((Math.random() * 2 - 1) * m, (Math.random() * 2 - 1) * m);
+    }
+
+    for (const rp of ripples) {
+      const k = rp.t / rp.life;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r + (rp.max - rp.r) * k, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,255,255,${(0.4 * (1 - k)).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    for (const p of patients) drawPatient(p);
+
+    for (const q of particles) {
+      const k = q.t / q.life;
+      ctx.globalAlpha = Math.max(0, 1 - k);
+      ctx.fillStyle = q.color;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, q.r * (1 - k * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const f of floats) {
+      const k = f.t / f.life;
+      ctx.globalAlpha = Math.max(0, 1 - k * k);
+      ctx.font = `800 ${Math.round(20 + (1 - k) * 4)}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+
+    if (flash > 0.01) {
+      const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.72);
+      g.addColorStop(0, 'rgba(255,77,94,0)');
+      g.addColorStop(1, `rgba(255,77,94,${(0.5 * flash).toFixed(3)})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(-60, -60, W + 120, H + 120);
+    }
+    ctx.restore();
+  }
+
+  // ---------- main loop ----------
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!last) last = now;
+    let dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.05) dt = 0.05;
+    if (state === 'playing') updateGame(dt);
+    updateFx(dt);
+    draw();
+    comboEl.style.transform = comboPop > 0.001 ? `scale(${(1 + comboPop * 0.4).toFixed(3)})` : '';
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- controls ----------
+  startBtn.addEventListener('click', startGame);
+  againBtn.addEventListener('click', startGame);
+  resumeBtn.addEventListener('click', resumeGame);
+  quitBtn.addEventListener('click', startGame);
+  pauseBtn.addEventListener('click', () => {
+    if (state === 'playing') pauseGame();
+    else if (state === 'paused') resumeGame();
+  });
+
+  function applyMute() {
+    soundBtn.textContent = muted ? 'SOUND OFF' : 'SOUND ON';
+  }
+  soundBtn.addEventListener('click', () => {
+    muted = !muted;
+    try { localStorage.setItem('triage-rush-muted', muted ? '1' : '0'); } catch (e) {}
+    applyMute();
+    if (!muted) unlockAudio();
+  });
+  applyMute();
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state === 'playing') pauseGame();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target && e.target.tagName === 'BUTTON') return;
+    if (e.code === 'Space' || e.code === 'Enter') {
+      if (state === 'menu' || state === 'over') { e.preventDefault(); startGame(); }
+      else if (state === 'paused') { e.preventDefault(); resumeGame(); }
+    } else if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (state === 'playing') pauseGame();
+      else if (state === 'paused') resumeGame();
+    }
+  });
+
+  syncHUD();
+
+  // tiny debug hook (harmless)
+  window.__triage = {
+    state: () => state,
+    score: () => score,
+    lives: () => lives,
+    best: () => best,
+    patients: () => patients.map((p) => ({ x: p.x, y: p.y, r: p.r })),
+  };
+})();
+</script>
+</body>
+</html>
